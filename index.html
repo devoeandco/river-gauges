@@ -36,7 +36,7 @@ h2{font-size:13px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;
 .row b{color:var(--ink);font-weight:600}
 svg.spark{width:100%;height:46px;display:block;margin-top:4px}
 .note{font-size:12.5px;color:var(--muted);border-top:1px solid var(--line);padding-top:7px;margin-top:2px}
-.foot{display:flex;justify-content:space-between;font-size:12px;color:var(--muted)}
+.foot{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:12px;color:var(--muted)}
 a{color:var(--spark);text-decoration:none}
 .err{background:var(--card);border:1px solid var(--out);border-radius:12px;padding:14px 16px;margin-top:14px;font-size:14px}
 .legend{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-top:4px}
@@ -98,6 +98,8 @@ async function fetchIV() {
       .filter(p => Number.isFinite(p.v) && p.v !== nd);
     out[id] = out[id] || {};
     out[id][code] = pts;
+    const geo = ts.sourceInfo.geoLocation?.geogLocation;
+    if (geo && geo.latitude != null) out[id].geo = { lat: geo.latitude, lon: geo.longitude };
   }
   return out;
 }
@@ -171,9 +173,11 @@ function card(s, iv, st) {
   const q = (iv[s.id] || {})["00060"] || [];
   const temp = (iv[s.id] || {})["00010"] || [];
   const link = `https://waterdata.usgs.gov/monitoring-location/USGS-${s.id}/`;
+  const geo = (iv[s.id] || {}).geo;
+  const map = geo ? `<a href="https://www.google.com/maps/search/?api=1&query=${geo.lat},${geo.lon}" target="_blank" rel="noopener">Map ↗</a> · ` : "";
   if (!q.length) {
     return `<div class="card"><div class="name">${esc(s.name)}</div><div class="site">${esc(s.site)}</div>
-      <div class="row">No recent flow reading.</div><div class="foot"><span>USGS ${s.id}</span><a href="${link}" target="_blank" rel="noopener">USGS ↗</a></div></div>`;
+      <div class="row">No recent flow reading.</div><div class="foot"><span>USGS ${s.id}</span><span>${map}<a href="${link}" target="_blank" rel="noopener">USGS ↗</a></span></div></div>`;
   }
   const last = q[q.length - 1];
   const med = st[s.id]?.p50 || null;
@@ -197,7 +201,7 @@ function card(s, iv, st) {
     ${extras.length ? `<div class="row">${extras.map(x => `<span>${x}</span>`).join("")}</div>` : ""}
     ${chart}
     ${s.note ? `<div class="note">${esc(s.note)}</div>` : ""}
-    <div class="foot"><span>Reading ${ago(last.t)} · USGS ${s.id}</span><span>${s.cam ? `<a href="${esc(s.cam)}" target="_blank" rel="noopener">Live cam ↗</a> · ` : ""}<a href="${link}" target="_blank" rel="noopener">USGS ↗</a></span></div>
+    <div class="foot"><span>Reading ${ago(last.t)} · USGS ${s.id}</span><span>${s.cam ? `<a href="${esc(s.cam)}" target="_blank" rel="noopener">Live cam ↗</a> · ` : ""}${map}<a href="${link}" target="_blank" rel="noopener">USGS ↗</a></span></div>
   </div>`;
 }
 
