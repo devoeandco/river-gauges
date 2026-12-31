@@ -66,6 +66,31 @@
           "site": "At Cooks Falls"
         }
       ]
+    },
+    {
+      "title": "Neversink",
+      "sites": [
+        {
+          "id": "01435000",
+          "name": "Neversink River",
+          "site": "Near Claryville (above reservoir)",
+          "note": "Free-flowing upper river. Thermal camera here, not a regular view.",
+          "cam": "https://www.usgs.gov/media/images/current-thermal-infrared-image-neversink-river-claryville-new-york-01435000"
+        },
+        {
+          "id": "01436000",
+          "name": "Neversink River",
+          "site": "At Neversink (below reservoir)",
+          "note": "Tailwater: flow mostly set by Neversink Reservoir releases."
+        },
+        {
+          "id": "01437500",
+          "name": "Neversink River",
+          "site": "At Godeffroy (lower river)",
+          "note": "Lower river near Cuddebackville.",
+          "cam": "https://www.usgs.gov/media/webcams/streamgage-01437500-neversink-river-godeffroy-ny"
+        }
+      ]
     }
   ]
 }
