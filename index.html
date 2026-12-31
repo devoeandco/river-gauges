@@ -40,6 +40,10 @@ svg.spark{width:100%;height:46px;display:block;margin-top:4px}
 a{color:var(--spark);text-decoration:none}
 .err{background:var(--card);border:1px solid var(--out);border-radius:12px;padding:14px 16px;margin-top:14px;font-size:14px}
 .legend{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-top:4px}
+.toggle{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;margin-top:12px}
+.toggle button{border:0;border-radius:0;padding:6px 14px;background:transparent;color:var(--muted)}
+.toggle button.on{background:var(--card);color:var(--ink);font-weight:600}
+.hint{font-size:12px;color:var(--muted);margin-top:6px}
 .legend span::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;background:var(--c)}
 </style>
 </head>
@@ -60,6 +64,8 @@ a{color:var(--spark);text-decoration:none}
   <span style="--c:var(--vhigh)">Very high 3–6×</span>
   <span style="--c:var(--out)">Blown out &gt;6×</span>
 </div>
+<div class="toggle" role="group" aria-label="Chart shows"><button id="mFlow" class="on">Flow (cfs)</button><button id="mHeight">Gauge height (ft)</button></div>
+<div class="hint" id="hint"></div>
 <div id="err"></div>
 <div id="groups"></div>
 </div>
@@ -74,7 +80,7 @@ async function loadConfig() {
   if (!r.ok) throw new Error("gauges.json: HTTP " + r.status);
   GROUPS = (await r.json()).groups;
   const ids = GROUPS.flatMap(g => g.sites).map(s => s.id).join(",");
-  IV_URL = `https://waterservices.usgs.gov/nwis/iv/?sites=${ids}&parameterCd=00060,00010&period=P7D&format=json`;
+  IV_URL = `https://waterservices.usgs.gov/nwis/iv/?sites=${ids}&parameterCd=00060,00010,00065&period=P7D&format=json`;
   STAT_URL = `https://waterservices.usgs.gov/nwis/stat/?sites=${ids}&parameterCd=00060&statReportType=daily&statTypeCd=p25,p50,p75&format=rdb`;
 }
 
@@ -133,10 +139,18 @@ function trend(pts) {
   return { dir, arrow, d: Math.round(d) };
 }
 
+function change6h(pts) {
+  if (pts.length < 2) return null;
+  const last = pts[pts.length - 1], target = last.t - 6 * 3600e3;
+  let prev = pts[0];
+  for (const p of pts) { if (p.t <= target) prev = p; else break; }
+  return last.v - prev.v;
+}
+
 const fmt = n => n >= 100 ? Math.round(n).toLocaleString() : (Math.round(n * 10) / 10).toString();
 const ago = t => { const m = Math.round((Date.now() - t) / 60000); return m < 60 ? m + " min ago" : Math.round(m / 60) + " hr ago"; };
 
-function spark(pts, median) {
+function spark(pts, median, label = "7-day flow") {
   if (pts.length < 2) return "";
   const W = 300, H = 46, pad = 3;
   const vals = pts.map(p => p.v).concat(median ? [median] : []);
@@ -148,7 +162,7 @@ function spark(pts, median) {
   const d = pts.filter((_, i) => i % step === 0 || i === pts.length - 1)
     .map((p, i) => (i ? "L" : "M") + x(p.t).toFixed(1) + " " + y(p.v).toFixed(1)).join(" ");
   const med = median ? `<line x1="0" x2="${W}" y1="${y(median).toFixed(1)}" y2="${y(median).toFixed(1)}" stroke="var(--med)" stroke-width="1" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/>` : "";
-  return `<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-label="7-day flow">${med}<path d="${d}" fill="none" stroke="var(--spark)" stroke-width="1.75" vector-effect="non-scaling-stroke"/></svg>`;
+  return `<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-label="${label}">${med}<path d="${d}" fill="none" stroke="var(--spark)" stroke-width="1.75" vector-effect="non-scaling-stroke"/></svg>`;
 }
 
 function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
@@ -167,18 +181,48 @@ function card(s, iv, st) {
   const S = status(ratio);
   const tr = trend(q);
   const tF = temp.length ? Math.round(temp[temp.length - 1].v * 9 / 5 + 32) : null;
+  const h = (iv[s.id] || {})["00065"] || [];
+  const hLast = h.length ? h[h.length - 1].v : null;
+  const hd = change6h(h);
+  const extras = [];
+  if (hLast != null) extras.push(`Height <b>${hLast.toFixed(2)} ft</b>${hd != null ? ` (${hd >= 0 ? "+" : "−"}${Math.abs(hd).toFixed(2)} in 6 hr)` : ""}`);
+  if (tF != null) extras.push(`Water <b>${tF}°F</b>`);
+  const chart = MODE === "height" && h.length ? spark(h, null, "7-day gauge height") : spark(q, med);
   return `<div class="card">
     <div class="top"><div><div class="name">${esc(s.name)}</div><div class="site">${esc(s.site)}</div></div>
       <span class="pill" style="background:${S.c}">${S.label}</span></div>
     <div class="flow"><span class="cfs">${fmt(last.v)}</span><span class="unit">cfs</span></div>
     <div class="row"><span>${ratio ? `<b>${ratio < 10 ? ratio.toFixed(1) : Math.round(ratio)}×</b> normal (median ${fmt(med)})` : "No median for today"}</span>
       ${tr ? `<span><b>${tr.arrow} ${tr.dir}</b> ${tr.d > 0 ? "+" : ""}${fmt(Math.abs(tr.d)) === "0" ? "0" : (tr.d < 0 ? "−" : "") + fmt(Math.abs(tr.d))} in 6 hr</span>` : ""}</div>
-    ${tF != null ? `<div class="row"><span>Water temp <b>${tF}°F</b></span></div>` : ""}
-    ${spark(q, med)}
+    ${extras.length ? `<div class="row">${extras.map(x => `<span>${x}</span>`).join("")}</div>` : ""}
+    ${chart}
     ${s.note ? `<div class="note">${esc(s.note)}</div>` : ""}
-    <div class="foot"><span>Reading ${ago(last.t)} · USGS ${s.id}</span><a href="${link}" target="_blank" rel="noopener">USGS ↗</a></div>
+    <div class="foot"><span>Reading ${ago(last.t)} · USGS ${s.id}</span><span>${s.cam ? `<a href="${esc(s.cam)}" target="_blank" rel="noopener">Live cam ↗</a> · ` : ""}<a href="${link}" target="_blank" rel="noopener">USGS ↗</a></span></div>
   </div>`;
 }
+
+let DATA = null;
+let MODE = (() => { try { return localStorage.getItem("chartMode") || "flow"; } catch (e) { return "flow"; } })();
+
+function render() {
+  document.getElementById("mFlow").classList.toggle("on", MODE === "flow");
+  document.getElementById("mHeight").classList.toggle("on", MODE === "height");
+  document.getElementById("hint").textContent = MODE === "flow"
+    ? "Charts: last 7 days of flow. Dashed line = median for today."
+    : "Charts: last 7 days of gauge height, the water level at the gauge (not depth).";
+  if (!DATA) return;
+  document.getElementById("groups").innerHTML = GROUPS.map(g =>
+    `<h2>${esc(g.title)}</h2><div class="grid">${g.sites.map(s => card(s, DATA.iv, DATA.st)).join("")}</div>`).join("");
+}
+
+function setMode(m) {
+  MODE = m;
+  try { localStorage.setItem("chartMode", m); } catch (e) {}
+  render();
+}
+document.getElementById("mFlow").addEventListener("click", () => setMode("flow"));
+document.getElementById("mHeight").addEventListener("click", () => setMode("height"));
+render();
 
 let load = async function () {
   const btn = document.getElementById("refresh");
@@ -189,10 +233,10 @@ let load = async function () {
   try {
     await loadConfig();
     const [iv, st] = await Promise.all([fetchIV(), fetchStats(now.getMonth() + 1, now.getDate()).catch(() => ({}))]);
-    document.getElementById("groups").innerHTML = GROUPS.map(g =>
-      `<h2>${esc(g.title)}</h2><div class="grid">${g.sites.map(s => card(s, iv, st)).join("")}</div>`).join("");
+    DATA = { iv, st };
+    render();
     document.getElementById("updated").textContent =
-      "Updated " + now.toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" }) + " · 7-day trend, dashed line = median for today";
+      "Updated " + now.toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" });
   } catch (e) {
     document.getElementById("updated").textContent = "Couldn't load";
     const local = location.protocol === "file:";

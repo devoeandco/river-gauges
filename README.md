@@ -13,6 +13,7 @@ Every gauge lives in `gauges.json`. To add one, copy a line inside a group's `si
 - `id`: the USGS site number (the digits in the gauge's USGS page address)
 - `name` and `site`: how the card is labeled
 - `note`: optional
+- `cam`: optional link to a live webcam at that spot; shows a "Live cam" link on the card
 
 To find the gauge nearest a fishing spot:
 
@@ -22,4 +23,4 @@ python3 tools/nearest_gauge.py LAT LON [radius_miles]
 
 ## Reading the cards
 
-Status compares the latest flow to the USGS median for today's date: Low under 0.5×, Normal up to 1.5×, High to 3×, Very high to 6×, Blown out above that. The chart shows the last 7 days, and the dashed line is today's median.
+Status compares the latest flow to the USGS median for today's date: Low under 0.5×, Normal up to 1.5×, High to 3×, Very high to 6×, Blown out above that. The chart shows the last 7 days of flow (dashed line = today's median) or, with the toggle, gauge height in feet. Gauge height is the water level at the gauge, not depth.
