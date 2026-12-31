@@ -1,0 +1,25 @@
+# River gauges
+
+A simple live dashboard of USGS stream gauges for the rivers I fish. Open the GitHub Pages link; it pulls fresh readings from USGS every time it loads.
+
+## Adding a gauge
+
+Every gauge lives in `gauges.json`. To add one, copy a line inside a group's `sites` list and change it:
+
+```json
+{ "id": "01374941", "name": "Amawalk Outlet (Muscoot River)", "site": "Below Amawalk dam", "note": "Optional short tip." }
+```
+
+- `id`: the USGS site number (the digits in the gauge's USGS page address)
+- `name` and `site`: how the card is labeled
+- `note`: optional
+
+To find the gauge nearest a fishing spot:
+
+```
+python3 tools/nearest_gauge.py LAT LON [radius_miles]
+```
+
+## Reading the cards
+
+Status compares the latest flow to the USGS median for today's date: Low under 0.5×, Normal up to 1.5×, High to 3×, Very high to 6×, Blown out above that. The chart shows the last 7 days, and the dashed line is today's median.

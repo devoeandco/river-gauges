@@ -1,0 +1,27 @@
+{
+  "groups": [
+    {
+      "title": "Croton watershed",
+      "sites": [
+        { "id": "01374531", "name": "East Branch Croton", "site": "Near Croton Falls (below Diverting)", "note": "Fishing stretch. Comfortable wading around 100–150 cfs." },
+        { "id": "01374505", "name": "East Branch Croton", "site": "At Brewster (upstream)", "note": "Early warning: Croton Falls rarely drops below what this delivers." },
+        { "id": "01374701", "name": "West Branch Croton", "site": "Near Croton Falls", "note": "Fishing stretch below Croton Falls Reservoir." },
+        { "id": "01374941", "name": "Amawalk Outlet (Muscoot River)", "site": "Below Amawalk dam", "note": "Small tailwater: worth a look once back under ~40–50 cfs." },
+        { "id": "01374930", "name": "Muscoot River", "site": "At Baldwin Place (inflow)", "note": "Upstream of Amawalk Reservoir." }
+      ]
+    },
+    {
+      "title": "Mianus (no gauge)",
+      "sites": [
+        { "id": "01212500", "name": "Byram River (Mianus stand-in)", "site": "At Pemberwick, Greenwich", "note": "Mianus runs higher. Go under ~150 cfs, marginal 150–200, skip over 200." }
+      ]
+    },
+    {
+      "title": "Catskills",
+      "sites": [
+        { "id": "01419500", "name": "Willowemoc Creek", "site": "Near Livingston Manor" },
+        { "id": "01420500", "name": "Beaverkill", "site": "At Cooks Falls" }
+      ]
+    }
+  ]
+}

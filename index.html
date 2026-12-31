@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>River gauges</title>
+<style>
+:root{--bg:#f6f5f1;--card:#fff;--ink:#1d1d1b;--muted:#6b6a65;--line:#e4e2dc;--spark:#3b6d8f;--med:#9a988f;
+--low:#5b7fa6;--ok:#2f8a57;--high:#c08a1e;--vhigh:#d0662a;--out:#b8322c}
+@media (prefers-color-scheme:dark){:root{--bg:#161615;--card:#21211f;--ink:#ecebe6;--muted:#9c9a93;--line:#33322f;--spark:#7fb0d3;--med:#6f6d67}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+.wrap{max-width:1100px;margin:0 auto;padding:20px 16px 40px}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:8px}
+h1{font-size:22px;font-weight:600;margin:0}
+.meta{color:var(--muted);font-size:13px}
+button{font:inherit;font-size:14px;padding:7px 14px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+button:disabled{opacity:.5;cursor:default}
+h2{font-size:13px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:26px 0 10px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px 12px;display:flex;flex-direction:column;gap:6px}
+.top{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.name{font-weight:600;font-size:15px}
+.site{color:var(--muted);font-size:12.5px}
+.pill{font-size:12px;font-weight:600;padding:3px 9px;border-radius:999px;color:#fff;white-space:nowrap}
+.flow{display:flex;align-items:baseline;gap:6px;margin-top:2px}
+.cfs{font-size:30px;font-weight:650;letter-spacing:-.01em}
+.unit{color:var(--muted);font-size:13px}
+.row{display:flex;justify-content:space-between;gap:8px;font-size:13px;color:var(--muted);flex-wrap:wrap}
+.row b{color:var(--ink);font-weight:600}
+svg.spark{width:100%;height:46px;display:block;margin-top:4px}
+.note{font-size:12.5px;color:var(--muted);border-top:1px solid var(--line);padding-top:7px;margin-top:2px}
+.foot{display:flex;justify-content:space-between;font-size:12px;color:var(--muted)}
+a{color:var(--spark);text-decoration:none}
+.err{background:var(--card);border:1px solid var(--out);border-radius:12px;padding:14px 16px;margin-top:14px;font-size:14px}
+.legend{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-top:4px}
+.legend span::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;background:var(--c)}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div>
+    <h1>River gauges</h1>
+    <div class="meta" id="updated">Loading…</div>
+  </div>
+  <button id="refresh">Refresh</button>
+</header>
+<div class="legend">
+  <span style="--c:var(--low)">Low &lt;0.5×</span>
+  <span style="--c:var(--ok)">Normal</span>
+  <span style="--c:var(--high)">High 1.5–3×</span>
+  <span style="--c:var(--vhigh)">Very high 3–6×</span>
+  <span style="--c:var(--out)">Blown out &gt;6×</span>
+</div>
+<div id="err"></div>
+<div id="groups"></div>
+</div>
+
+<script>
+let GROUPS = [];
+
+let IV_URL = "", STAT_URL = "";
+
+async function loadConfig() {
+  const r = await fetch("gauges.json", { cache: "no-store" });
+  if (!r.ok) throw new Error("gauges.json: HTTP " + r.status);
+  GROUPS = (await r.json()).groups;
+  const ids = GROUPS.flatMap(g => g.sites).map(s => s.id).join(",");
+  IV_URL = `https://waterservices.usgs.gov/nwis/iv/?sites=${ids}&parameterCd=00060,00010&period=P7D&format=json`;
+  STAT_URL = `https://waterservices.usgs.gov/nwis/stat/?sites=${ids}&parameterCd=00060&statReportType=daily&statTypeCd=p25,p50,p75&format=rdb`;
+}
+
+async function fetchIV() {
+  const r = await fetch(IV_URL);
+  if (!r.ok) throw new Error("USGS readings: HTTP " + r.status);
+  const j = await r.json();
+  const out = {};
+  for (const ts of j.value.timeSeries) {
+    const id = ts.sourceInfo.siteCode[0].value;
+    const code = ts.variable.variableCode[0].value;
+    const nd = ts.variable.noDataValue;
+    const pts = (ts.values[0]?.value || [])
+      .map(v => ({ t: new Date(v.dateTime), v: parseFloat(v.value) }))
+      .filter(p => Number.isFinite(p.v) && p.v !== nd);
+    out[id] = out[id] || {};
+    out[id][code] = pts;
+  }
+  return out;
+}
+
+async function fetchStats(month, day) {
+  const r = await fetch(STAT_URL);
+  if (!r.ok) throw new Error("USGS stats: HTTP " + r.status);
+  const lines = (await r.text()).split("\n").filter(l => l && !l.startsWith("#"));
+  const head = lines[0].split("\t");
+  const ix = n => head.indexOf(n);
+  const out = {};
+  for (const l of lines.slice(2)) {
+    const c = l.split("\t");
+    if (+c[ix("month_nu")] !== month || +c[ix("day_nu")] !== day) continue;
+    out[c[ix("site_no")]] = { p25: +c[ix("p25_va")], p50: +c[ix("p50_va")], p75: +c[ix("p75_va")] };
+  }
+  return out;
+}
+
+function status(ratio) {
+  if (ratio == null) return { label: "No median", c: "var(--med)" };
+  if (ratio < 0.5) return { label: "Low", c: "var(--low)" };
+  if (ratio < 1.5) return { label: "Normal", c: "var(--ok)" };
+  if (ratio < 3) return { label: "High", c: "var(--high)" };
+  if (ratio < 6) return { label: "Very high", c: "var(--vhigh)" };
+  return { label: "Blown out", c: "var(--out)" };
+}
+
+function trend(pts) {
+  if (pts.length < 2) return null;
+  const last = pts[pts.length - 1];
+  const target = last.t - 6 * 3600e3;
+  let prev = pts[0];
+  for (const p of pts) { if (p.t <= target) prev = p; else break; }
+  const d = last.v - prev.v;
+  const pct = prev.v ? d / prev.v : 0;
+  const dir = pct > 0.05 ? "Rising" : pct < -0.05 ? "Falling" : "Steady";
+  const arrow = dir === "Rising" ? "↑" : dir === "Falling" ? "↓" : "→";
+  return { dir, arrow, d: Math.round(d) };
+}
+
+const fmt = n => n >= 100 ? Math.round(n).toLocaleString() : (Math.round(n * 10) / 10).toString();
+const ago = t => { const m = Math.round((Date.now() - t) / 60000); return m < 60 ? m + " min ago" : Math.round(m / 60) + " hr ago"; };
+
+function spark(pts, median) {
+  if (pts.length < 2) return "";
+  const W = 300, H = 46, pad = 3;
+  const vals = pts.map(p => p.v).concat(median ? [median] : []);
+  const lo = Math.min(...vals), hi = Math.max(...vals), span = (hi - lo) || 1;
+  const t0 = pts[0].t, t1 = pts[pts.length - 1].t, ts = (t1 - t0) || 1;
+  const x = t => ((t - t0) / ts) * W;
+  const y = v => H - pad - ((v - lo) / span) * (H - 2 * pad);
+  const step = Math.max(1, Math.floor(pts.length / 150));
+  const d = pts.filter((_, i) => i % step === 0 || i === pts.length - 1)
+    .map((p, i) => (i ? "L" : "M") + x(p.t).toFixed(1) + " " + y(p.v).toFixed(1)).join(" ");
+  const med = median ? `<line x1="0" x2="${W}" y1="${y(median).toFixed(1)}" y2="${y(median).toFixed(1)}" stroke="var(--med)" stroke-width="1" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/>` : "";
+  return `<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-label="7-day flow">${med}<path d="${d}" fill="none" stroke="var(--spark)" stroke-width="1.75" vector-effect="non-scaling-stroke"/></svg>`;
+}
+
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+
+function card(s, iv, st) {
+  const q = (iv[s.id] || {})["00060"] || [];
+  const temp = (iv[s.id] || {})["00010"] || [];
+  const link = `https://waterdata.usgs.gov/monitoring-location/USGS-${s.id}/`;
+  if (!q.length) {
+    return `<div class="card"><div class="name">${esc(s.name)}</div><div class="site">${esc(s.site)}</div>
+      <div class="row">No recent flow reading.</div><div class="foot"><span>USGS ${s.id}</span><a href="${link}" target="_blank" rel="noopener">USGS ↗</a></div></div>`;
+  }
+  const last = q[q.length - 1];
+  const med = st[s.id]?.p50 || null;
+  const ratio = med ? last.v / med : null;
+  const S = status(ratio);
+  const tr = trend(q);
+  const tF = temp.length ? Math.round(temp[temp.length - 1].v * 9 / 5 + 32) : null;
+  return `<div class="card">
+    <div class="top"><div><div class="name">${esc(s.name)}</div><div class="site">${esc(s.site)}</div></div>
+      <span class="pill" style="background:${S.c}">${S.label}</span></div>
+    <div class="flow"><span class="cfs">${fmt(last.v)}</span><span class="unit">cfs</span></div>
+    <div class="row"><span>${ratio ? `<b>${ratio < 10 ? ratio.toFixed(1) : Math.round(ratio)}×</b> normal (median ${fmt(med)})` : "No median for today"}</span>
+      ${tr ? `<span><b>${tr.arrow} ${tr.dir}</b> ${tr.d > 0 ? "+" : ""}${fmt(Math.abs(tr.d)) === "0" ? "0" : (tr.d < 0 ? "−" : "") + fmt(Math.abs(tr.d))} in 6 hr</span>` : ""}</div>
+    ${tF != null ? `<div class="row"><span>Water temp <b>${tF}°F</b></span></div>` : ""}
+    ${spark(q, med)}
+    ${s.note ? `<div class="note">${esc(s.note)}</div>` : ""}
+    <div class="foot"><span>Reading ${ago(last.t)} · USGS ${s.id}</span><a href="${link}" target="_blank" rel="noopener">USGS ↗</a></div>
+  </div>`;
+}
+
+async function load() {
+  const btn = document.getElementById("refresh");
+  btn.disabled = true;
+  document.getElementById("err").innerHTML = "";
+  document.getElementById("updated").textContent = "Loading…";
+  const now = new Date();
+  try {
+    await loadConfig();
+    const [iv, st] = await Promise.all([fetchIV(), fetchStats(now.getMonth() + 1, now.getDate()).catch(() => ({}))]);
+    document.getElementById("groups").innerHTML = GROUPS.map(g =>
+      `<h2>${esc(g.title)}</h2><div class="grid">${g.sites.map(s => card(s, iv, st)).join("")}</div>`).join("");
+    document.getElementById("updated").textContent =
+      "Updated " + now.toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" }) + " · 7-day trend, dashed line = median for today";
+  } catch (e) {
+    document.getElementById("updated").textContent = "Couldn't load";
+    const local = location.protocol === "file:";
+    document.getElementById("err").innerHTML = `<div class="err"><b>Couldn't reach USGS.</b> ${esc(e.message)}<br>` +
+      (local ? "USGS blocks pages opened straight from a file on your device. Open this page from a web address (a free host, or a local server) and it will load."
+             : "USGS may be down or slow. Try Refresh in a minute.") + `</div>`;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+document.getElementById("refresh").addEventListener("click", load);
+load();
+</script>
+</body>
+</html>
