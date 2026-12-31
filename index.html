@@ -43,6 +43,10 @@ a{color:var(--spark);text-decoration:none}
 .checks{display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin-top:12px;font-size:14px;color:var(--muted)}
 .checks label{display:inline-flex;gap:6px;align-items:center;color:var(--ink);cursor:pointer}
 .checks input{width:17px;height:17px;accent-color:var(--spark)}
+details.cam{margin-top:6px;border-top:1px solid var(--line);padding-top:7px;font-size:13px}
+details.cam summary{cursor:pointer;color:var(--spark)}
+details.cam img{width:100%;border-radius:8px;margin-top:8px;display:block;background:var(--line);min-height:120px;object-fit:cover}
+.camlinks{display:flex;gap:12px;margin-top:6px;font-size:12px}
 .clabel{display:flex;justify-content:space-between;font-size:11.5px;color:var(--muted);margin-top:6px}
 .hint{font-size:12px;color:var(--muted);margin-top:6px}
 .legend span::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;background:var(--c)}
@@ -72,7 +76,7 @@ a{color:var(--spark);text-decoration:none}
 </div>
 
 <script>
-const APP_VERSION = 4;
+const APP_VERSION = 5;
 let GROUPS = [];
 
 let IV_URL = "", STAT_IDS = [];
@@ -184,6 +188,16 @@ function spark(pts, median, label = "7-day flow") {
   return `<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-label="${label}">${med}<path d="${d}" fill="none" stroke="var(--spark)" stroke-width="1.75" vector-effect="non-scaling-stroke"/></svg>`;
 }
 
+const NIMS = "https://usgs-nims-images.s3.amazonaws.com";
+function camBlock(id) {
+  const safe = encodeURIComponent(id);
+  const img = `${NIMS}/overlay/${safe}/${safe}_newest.jpg?t=${Math.floor(Date.now() / 600000)}`;
+  const vid = `${NIMS}/timelapse/${safe}/${safe}_720.mp4`;
+  return `<details class="cam"><summary>Camera (date is stamped on the image)</summary>
+    <a href="${img}" target="_blank" rel="noopener"><img loading="lazy" src="${img}" alt="Latest camera image"></a>
+    <div class="camlinks"><a href="${img}" target="_blank" rel="noopener">Full size ↗</a><a href="${vid}" target="_blank" rel="noopener">Timelapse video ↗</a></div></details>`;
+}
+
 function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
 
 function card(s, iv, st) {
@@ -221,6 +235,7 @@ function card(s, iv, st) {
     ${extras.length ? `<div class="row">${extras.map(x => `<span>${x}</span>`).join("")}</div>` : ""}
     ${chart}
     ${s.note ? `<div class="note">${esc(s.note)}</div>` : ""}
+    ${s.camId ? camBlock(s.camId) : ""}
     <div class="foot"><span>Reading ${ago(last.t)} · USGS ${s.id}</span><span>${s.cam ? `<a href="${esc(s.cam)}" target="_blank" rel="noopener">Live cam ↗</a> · ` : ""}${map}<a href="${link}" target="_blank" rel="noopener">USGS ↗</a></span></div>
   </div>`;
 }

@@ -1,5 +1,5 @@
 {
-  "appVersion": 4,
+  "appVersion": 5,
   "groups": [
     {
       "title": "Croton watershed",
@@ -8,7 +8,8 @@
           "id": "01374531",
           "name": "East Branch Croton",
           "site": "Near Croton Falls (below Diverting)",
-          "note": "Fishing stretch. Comfortable wading around 100–150 cfs."
+          "note": "Fishing stretch. Comfortable wading around 100–150 cfs.",
+          "camId": "NY_East_Branch_Croton_River_near_Croton_Falls"
         },
         {
           "id": "01374505",
@@ -21,13 +22,14 @@
           "name": "West Branch Croton",
           "site": "Near Croton Falls",
           "note": "Fishing stretch below Croton Falls Reservoir.",
-          "cam": "https://apps.usgs.gov/hivis/camera/NY_West_Branch_Croton_River_near_Croton_Falls"
+          "camId": "NY_West_Branch_Croton_River_near_Croton_Falls"
         },
         {
           "id": "01374941",
           "name": "Amawalk Outlet (Muscoot River)",
           "site": "Below Amawalk dam",
-          "note": "Small tailwater: worth a look once back under ~40–50 cfs."
+          "note": "Small tailwater: worth a look once back under ~40–50 cfs.",
+          "camId": "NY_Muscoot_River_below_Dam_at_Amawalk"
         },
         {
           "id": "01374930",
@@ -60,7 +62,8 @@
         {
           "id": "01419500",
           "name": "Willowemoc Creek",
-          "site": "Near Livingston Manor"
+          "site": "Near Livingston Manor",
+          "camId": "NY_Willowemoc_Creek_near_Livingston_Manor"
         },
         {
           "id": "01420500",
@@ -83,14 +86,15 @@
           "id": "01436000",
           "name": "Neversink River",
           "site": "At Neversink (below reservoir)",
-          "note": "Tailwater: flow mostly set by Neversink Reservoir releases."
+          "note": "Tailwater: flow mostly set by Neversink Reservoir releases.",
+          "camId": "NY_Neversink_River_at_Neversink"
         },
         {
           "id": "01437500",
           "name": "Neversink River",
           "site": "At Godeffroy (lower river)",
           "note": "Lower river near Cuddebackville.",
-          "cam": "https://www.usgs.gov/media/webcams/streamgage-01437500-neversink-river-godeffroy-ny"
+          "camId": "NY_Neversink_River_at_Godeffroy"
         }
       ]
     }
