@@ -2,7 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Gauges">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <title>River gauges</title>
 <style>
 :root{--bg:#f6f5f1;--card:#fff;--ink:#1d1d1b;--muted:#6b6a65;--line:#e4e2dc;--spark:#3b6d8f;--med:#9a988f;
@@ -10,7 +14,9 @@
 @media (prefers-color-scheme:dark){:root{--bg:#161615;--card:#21211f;--ink:#ecebe6;--muted:#9c9a93;--line:#33322f;--spark:#7fb0d3;--med:#6f6d67}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
-.wrap{max-width:1100px;margin:0 auto;padding:20px 16px 40px}
+.wrap{max-width:1100px;margin:0 auto;padding:calc(20px + env(safe-area-inset-top)) 16px 40px}
+#ptr{height:0;overflow:hidden;display:flex;align-items:flex-end;justify-content:center;color:var(--muted);font-size:13px;transition:height .2s}
+#ptr.drag{transition:none}
 header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:8px}
 h1{font-size:22px;font-weight:600;margin:0}
 .meta{color:var(--muted);font-size:13px}
@@ -38,6 +44,7 @@ a{color:var(--spark);text-decoration:none}
 </style>
 </head>
 <body>
+<div id="ptr"><span id="ptrText">Pull to refresh</span></div>
 <div class="wrap">
 <header>
   <div>
@@ -173,7 +180,7 @@ function card(s, iv, st) {
   </div>`;
 }
 
-async function load() {
+let load = async function () {
   const btn = document.getElementById("refresh");
   btn.disabled = true;
   document.getElementById("err").innerHTML = "";
@@ -197,7 +204,50 @@ async function load() {
   }
 }
 
-document.getElementById("refresh").addEventListener("click", load);
+document.getElementById("refresh").addEventListener("click", () => load());
+
+let lastLoad = 0, loading = false;
+const _load = load;
+load = async function () {
+  if (loading) return;
+  loading = true;
+  try { await _load(); lastLoad = Date.now(); } finally { loading = false; }
+};
+
+(function pullToRefresh() {
+  const ptr = document.getElementById("ptr"), txt = document.getElementById("ptrText");
+  const THRESHOLD = 70;
+  let startY = null, dy = 0;
+  window.addEventListener("touchstart", e => {
+    startY = window.scrollY <= 0 && !loading ? e.touches[0].clientY : null;
+    dy = 0;
+  }, { passive: true });
+  window.addEventListener("touchmove", e => {
+    if (startY === null) return;
+    dy = Math.max(0, e.touches[0].clientY - startY);
+    if (dy <= 0) return;
+    ptr.classList.add("drag");
+    ptr.style.height = Math.min(dy * 0.5, 60) + "px";
+    txt.textContent = dy > THRESHOLD ? "Release to refresh" : "Pull to refresh";
+  }, { passive: true });
+  window.addEventListener("touchend", async () => {
+    if (startY === null) return;
+    ptr.classList.remove("drag");
+    startY = null;
+    if (dy > THRESHOLD) {
+      ptr.style.height = "36px";
+      txt.textContent = "Refreshing…";
+      await load();
+    }
+    ptr.style.height = "0";
+    dy = 0;
+  });
+})();
+
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && Date.now() - lastLoad > 10 * 60 * 1000) load();
+});
+
 load();
 </script>
 </body>
