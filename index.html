@@ -72,6 +72,7 @@ a{color:var(--spark);text-decoration:none}
 </div>
 
 <script>
+const APP_VERSION = 4;
 let GROUPS = [];
 
 let IV_URL = "", STAT_IDS = [];
@@ -79,7 +80,12 @@ let IV_URL = "", STAT_IDS = [];
 async function loadConfig() {
   const r = await fetch("gauges.json", { cache: "no-store" });
   if (!r.ok) throw new Error("gauges.json: HTTP " + r.status);
-  GROUPS = (await r.json()).groups;
+  const cfg = await r.json();
+  if (cfg.appVersion > APP_VERSION && !location.search.includes("v=" + cfg.appVersion)) {
+    location.replace(location.pathname + "?v=" + cfg.appVersion);
+    await new Promise(() => {});
+  }
+  GROUPS = cfg.groups;
   const ids = GROUPS.flatMap(g => g.sites).map(s => s.id).join(",");
   IV_URL = `https://waterservices.usgs.gov/nwis/iv/?sites=${ids}&parameterCd=00060,00010,00065&period=P7D&format=json`;
   STAT_IDS = ids.split(",");
