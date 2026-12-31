@@ -40,9 +40,10 @@ svg.spark{width:100%;height:46px;display:block;margin-top:4px}
 a{color:var(--spark);text-decoration:none}
 .err{background:var(--card);border:1px solid var(--out);border-radius:12px;padding:14px 16px;margin-top:14px;font-size:14px}
 .legend{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-top:4px}
-.toggle{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;margin-top:12px}
-.toggle button{border:0;border-radius:0;padding:6px 14px;background:transparent;color:var(--muted)}
-.toggle button.on{background:var(--card);color:var(--ink);font-weight:600}
+.checks{display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin-top:12px;font-size:14px;color:var(--muted)}
+.checks label{display:inline-flex;gap:6px;align-items:center;color:var(--ink);cursor:pointer}
+.checks input{width:17px;height:17px;accent-color:var(--spark)}
+.clabel{display:flex;justify-content:space-between;font-size:11.5px;color:var(--muted);margin-top:6px}
 .hint{font-size:12px;color:var(--muted);margin-top:6px}
 .legend span::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;background:var(--c)}
 </style>
@@ -64,7 +65,7 @@ a{color:var(--spark);text-decoration:none}
   <span style="--c:var(--vhigh)">Very high 3–6×</span>
   <span style="--c:var(--out)">Blown out &gt;6×</span>
 </div>
-<div class="toggle" role="group" aria-label="Chart shows"><button id="mFlow" class="on">Flow (cfs)</button><button id="mHeight">Gauge height (ft)</button></div>
+<div class="checks" role="group" aria-label="Graph"><span>Graph:</span><label><input type="checkbox" id="cFlow"> Flow (cfs)</label><label><input type="checkbox" id="cHeight"> Gauge height (ft)</label></div>
 <div class="hint" id="hint"></div>
 <div id="err"></div>
 <div id="groups"></div>
@@ -73,7 +74,7 @@ a{color:var(--spark);text-decoration:none}
 <script>
 let GROUPS = [];
 
-let IV_URL = "", STAT_URL = "";
+let IV_URL = "", STAT_IDS = [];
 
 async function loadConfig() {
   const r = await fetch("gauges.json", { cache: "no-store" });
@@ -81,7 +82,7 @@ async function loadConfig() {
   GROUPS = (await r.json()).groups;
   const ids = GROUPS.flatMap(g => g.sites).map(s => s.id).join(",");
   IV_URL = `https://waterservices.usgs.gov/nwis/iv/?sites=${ids}&parameterCd=00060,00010,00065&period=P7D&format=json`;
-  STAT_URL = `https://waterservices.usgs.gov/nwis/stat/?sites=${ids}&parameterCd=00060&statReportType=daily&statTypeCd=p25,p50,p75&format=rdb`;
+  STAT_IDS = ids.split(",");
 }
 
 async function fetchIV() {
@@ -105,7 +106,17 @@ async function fetchIV() {
 }
 
 async function fetchStats(month, day) {
-  const r = await fetch(STAT_URL);
+  const out = {};
+  const chunks = [];
+  for (let i = 0; i < STAT_IDS.length; i += 10) chunks.push(STAT_IDS.slice(i, i + 10));
+  const parts = await Promise.all(chunks.map(c => fetchStatChunk(c, month, day).catch(() => ({}))));
+  for (const part of parts) Object.assign(out, part);
+  return out;
+}
+
+async function fetchStatChunk(ids, month, day) {
+  const url = `https://waterservices.usgs.gov/nwis/stat/?sites=${ids.join(",")}&parameterCd=00060&statReportType=daily&statTypeCd=p25,p50,p75&format=rdb`;
+  const r = await fetch(url);
   if (!r.ok) throw new Error("USGS stats: HTTP " + r.status);
   const lines = (await r.text()).split("\n").filter(l => l && !l.startsWith("#"));
   const head = lines[0].split("\t");
@@ -191,7 +202,10 @@ function card(s, iv, st) {
   const extras = [];
   if (hLast != null) extras.push(`Height <b>${hLast.toFixed(2)} ft</b>${hd != null ? ` (${hd >= 0 ? "+" : "−"}${Math.abs(hd).toFixed(2)} in 6 hr)` : ""}`);
   if (tF != null) extras.push(`Water <b>${tF}°F</b>`);
-  const chart = MODE === "height" && h.length ? spark(h, null, "7-day gauge height") : spark(q, med);
+  const range = (pts, f) => { const v = pts.map(p => p.v); return f(Math.min(...v)) + "–" + f(Math.max(...v)); };
+  let chart = "";
+  if (SHOW.flow) chart += `<div class="clabel"><span>Flow, 7 days</span><span>${range(q, fmt)} cfs</span></div>` + spark(q, med);
+  if (SHOW.height && h.length) chart += `<div class="clabel"><span>Gauge height, 7 days</span><span>${range(h, v => v.toFixed(2))} ft</span></div>` + spark(h, null, "7-day gauge height");
   return `<div class="card">
     <div class="top"><div><div class="name">${esc(s.name)}</div><div class="site">${esc(s.site)}</div></div>
       <span class="pill" style="background:${S.c}">${S.label}</span></div>
@@ -206,26 +220,27 @@ function card(s, iv, st) {
 }
 
 let DATA = null;
-let MODE = (() => { try { return localStorage.getItem("chartMode") || "flow"; } catch (e) { return "flow"; } })();
+let SHOW = (() => { try { return Object.assign({ flow: true, height: false }, JSON.parse(localStorage.getItem("graphs") || "{}")); } catch (e) { return { flow: true, height: false }; } })();
 
 function render() {
-  document.getElementById("mFlow").classList.toggle("on", MODE === "flow");
-  document.getElementById("mHeight").classList.toggle("on", MODE === "height");
-  document.getElementById("hint").textContent = MODE === "flow"
-    ? "Charts: last 7 days of flow. Dashed line = median for today."
-    : "Charts: last 7 days of gauge height, the water level at the gauge (not depth).";
+  document.getElementById("cFlow").checked = SHOW.flow;
+  document.getElementById("cHeight").checked = SHOW.height;
+  const hints = [];
+  if (SHOW.flow) hints.push("Dashed line on flow = median for today.");
+  if (SHOW.height) hints.push("Gauge height is the water level at the gauge, not depth.");
+  document.getElementById("hint").textContent = hints.join(" ");
   if (!DATA) return;
   document.getElementById("groups").innerHTML = GROUPS.map(g =>
     `<h2>${esc(g.title)}</h2><div class="grid">${g.sites.map(s => card(s, DATA.iv, DATA.st)).join("")}</div>`).join("");
 }
 
-function setMode(m) {
-  MODE = m;
-  try { localStorage.setItem("chartMode", m); } catch (e) {}
+function setShow(key, on) {
+  SHOW[key] = on;
+  try { localStorage.setItem("graphs", JSON.stringify(SHOW)); } catch (e) {}
   render();
 }
-document.getElementById("mFlow").addEventListener("click", () => setMode("flow"));
-document.getElementById("mHeight").addEventListener("click", () => setMode("height"));
+document.getElementById("cFlow").addEventListener("change", e => setShow("flow", e.target.checked));
+document.getElementById("cHeight").addEventListener("change", e => setShow("height", e.target.checked));
 render();
 
 let load = async function () {
