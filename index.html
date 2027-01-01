@@ -78,7 +78,7 @@ details.cam img{width:100%;border-radius:8px;margin-top:8px;display:block;backgr
 </div>
 
 <script>
-const APP_VERSION = 7;
+const APP_VERSION = 8;
 let GROUPS = [];
 
 let IV_URL = "", STAT_IDS = [];
@@ -117,29 +117,56 @@ async function fetchIV() {
   return out;
 }
 
-async function fetchStats(month, day) {
-  const out = {};
-  const chunks = [];
-  for (let i = 0; i < STAT_IDS.length; i += 10) chunks.push(STAT_IDS.slice(i, i + 10));
-  const parts = await Promise.all(chunks.map(c => fetchStatChunk(c, month, day).catch(() => ({}))));
-  for (const part of parts) Object.assign(out, part);
+const STATS_KEY = "statsCache.v1", STATS_MAX_AGE = 7 * 24 * 3600e3;
+
+function readStatsCache() {
+  try { return JSON.parse(localStorage.getItem(STATS_KEY) || "null") || { at: 0, sites: {} }; }
+  catch (e) { return { at: 0, sites: {} }; }
+}
+
+function statsForToday(cache, month, day) {
+  const key = month + "-" + day, out = {};
+  for (const [id, days] of Object.entries(cache.sites || {})) if (days[key]) out[id] = days[key];
   return out;
 }
 
-async function fetchStatChunk(ids, month, day) {
+async function fetchStatChunk(ids) {
   const url = `https://waterservices.usgs.gov/nwis/stat/?sites=${ids.join(",")}&parameterCd=00060&statReportType=daily&statTypeCd=p25,p50,p75&format=rdb`;
-  const r = await fetch(url);
-  if (!r.ok) throw new Error("USGS stats: HTTP " + r.status);
-  const lines = (await r.text()).split("\n").filter(l => l && !l.startsWith("#"));
-  const head = lines[0].split("\t");
-  const ix = n => head.indexOf(n);
-  const out = {};
-  for (const l of lines.slice(2)) {
-    const c = l.split("\t");
-    if (+c[ix("month_nu")] !== month || +c[ix("day_nu")] !== day) continue;
-    out[c[ix("site_no")]] = { p25: +c[ix("p25_va")], p50: +c[ix("p50_va")], p75: +c[ix("p75_va")] };
+  let lastErr;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const r = await fetch(url);
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      const lines = (await r.text()).split("\n").filter(l => l && !l.startsWith("#"));
+      const head = lines[0].split("\t");
+      const ix = n => head.indexOf(n);
+      const out = {};
+      for (const l of lines.slice(2)) {
+        const c = l.split("\t");
+        const id = c[ix("site_no")], key = +c[ix("month_nu")] + "-" + +c[ix("day_nu")];
+        if (!id) continue;
+        (out[id] = out[id] || {})[key] = { p25: +c[ix("p25_va")], p50: +c[ix("p50_va")], p75: +c[ix("p75_va")] };
+      }
+      return out;
+    } catch (e) { lastErr = e; }
   }
-  return out;
+  throw lastErr;
+}
+
+async function refreshStats(cache) {
+  const missing = STAT_IDS.filter(id => !(cache.sites || {})[id]);
+  const stale = Date.now() - (cache.at || 0) > STATS_MAX_AGE;
+  const ids = stale ? STAT_IDS : missing;
+  if (!ids.length) return null;
+  const chunks = [];
+  for (let i = 0; i < ids.length; i += 10) chunks.push(ids.slice(i, i + 10));
+  const parts = await Promise.all(chunks.map(c => fetchStatChunk(c).catch(() => null)));
+  const got = parts.filter(Boolean);
+  if (!got.length) return null;
+  const next = { at: stale && got.length === chunks.length ? Date.now() : (cache.at || Date.now()), sites: Object.assign({}, cache.sites) };
+  for (const part of got) Object.assign(next.sites, part);
+  try { localStorage.setItem(STATS_KEY, JSON.stringify(next)); } catch (e) {}
+  return next;
 }
 
 function status(ratio) {
@@ -274,9 +301,13 @@ let load = async function () {
   const now = new Date();
   try {
     await loadConfig();
-    const [iv, st] = await Promise.all([fetchIV(), fetchStats(now.getMonth() + 1, now.getDate()).catch(() => ({}))]);
-    DATA = { iv, st };
+    const month = now.getMonth() + 1, day = now.getDate();
+    const cache = readStatsCache();
+    const statsUpdate = refreshStats(cache).catch(() => null);
+    const iv = await fetchIV();
+    DATA = { iv, st: statsForToday(cache, month, day) };
     render();
+    statsUpdate.then(next => { if (next && DATA && DATA.iv === iv) { DATA.st = statsForToday(next, month, day); render(); } });
     document.getElementById("updated").textContent =
       "Updated " + now.toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" });
   } catch (e) {
