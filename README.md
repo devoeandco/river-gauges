@@ -1,6 +1,6 @@
-# River gauges
+# Last Look
 
-A simple live dashboard of USGS stream gauges for the rivers I fish. Open the GitHub Pages link; it pulls fresh readings from USGS every time it loads.
+A final check of the water before a fishing trip: a simple live dashboard of USGS stream gauges for the rivers I fish. Open the GitHub Pages link; it pulls fresh readings from USGS every time it loads.
 
 ## Adding a gauge
 
